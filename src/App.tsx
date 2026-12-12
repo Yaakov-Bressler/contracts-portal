@@ -4,6 +4,7 @@ import Dashboard from './pages/Dashboard';
 import InvoiceCheckPage from './pages/InvoiceCheck';
 import Checks from './pages/Checks';
 import Contracts from './pages/Contracts';
+import ContractList from './pages/ContractList';
 import ContractDetail from './pages/ContractDetail';
 import Renewals from './pages/Renewals';
 import Facilities, { FacilityDetail } from './pages/Facilities';
@@ -43,9 +44,8 @@ export default function App() {
             <NavLink to="/" end>Dashboard</NavLink>
             {isAp && <NavLink to="/check">Check an invoice</NavLink>}
             <NavLink to="/checks">Invoice check log</NavLink>
-            <NavLink to="/contracts">Contracts</NavLink>
+            <NavLink to="/contracts">Contracts by facility</NavLink>
             <NavLink to="/renewals">Renewals & expirations</NavLink>
-            <NavLink to="/facilities">Facilities</NavLink>
             <NavLink to="/vendors">Vendors</NavLink>
           </nav>
           <div className="who">
@@ -62,6 +62,7 @@ export default function App() {
             <Route path="/check" element={isAp ? <InvoiceCheckPage /> : <Navigate to="/" />} />
             <Route path="/checks" element={<Checks />} />
             <Route path="/contracts" element={<Contracts />} />
+            <Route path="/contracts/all" element={<ContractList />} />
             <Route path="/contracts/:id" element={<ContractDetail />} />
             <Route path="/renewals" element={<Renewals />} />
             <Route path="/facilities" element={<Facilities />} />

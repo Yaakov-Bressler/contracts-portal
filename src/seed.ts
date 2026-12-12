@@ -30,6 +30,11 @@ export function buildSeed(): Dataset {
     { id: 'v5', name: 'Metro Example General Hospital', category: 'Hospital transfer', contact_name: 'Transfer Desk', contact_email: 'transfers@metro-hospital.example', phone: '555-0105' },
     { id: 'v6', name: 'CleanLinen Sample Co.', category: 'Laundry & linen', contact_name: 'Robin Demo', contact_email: 'invoices@cleanlinen.example', phone: '555-0106' },
     { id: 'v7', name: 'PestAway Demo Inc.', category: 'Pest control', contact_name: 'Casey Test', contact_email: 'ap@pestaway.example', phone: '555-0107' },
+    { id: 'v8', name: 'RxCare Sample Pharmacy', category: 'Pharmacy', contact_name: 'Morgan Example', contact_email: 'billing@rxcare.example', phone: '555-0108' },
+    { id: 'v9', name: 'MobileView Demo Imaging', category: 'Mobile x-ray', contact_name: 'Drew Sample', contact_email: 'ar@mobileview.example', phone: '555-0109' },
+    { id: 'v10', name: 'LiftRight Sample Elevator Co.', category: 'Elevator maintenance', contact_name: 'Quinn Demo', contact_email: 'service@liftright.example', phone: '555-0110' },
+    { id: 'v11', name: 'CoolAir Demo HVAC', category: 'HVAC maintenance', contact_name: 'Riley Test', contact_email: 'ap@coolair.example', phone: '555-0111' },
+    { id: 'v12', name: 'Dr. Jamie Sample, MD (Sample)', category: 'Psychiatry', contact_name: 'Jamie Sample', contact_email: 'office@jamie-md.example', phone: '555-0112' },
   ];
 
   const contracts: Contract[] = [];
@@ -85,6 +90,21 @@ export function buildSeed(): Dataset {
   add({ ...base, id: 'c9', title: 'Pest control service agreement', contract_type: 'service', category: 'Pest control', vendor_id: 'v7', counterparty_signer: 'Casey Test', status: 'active', effective_date: '2025-04-01', expiry_date: '2027-03-31', auto_renew: true, renewal_term_months: 12, notice_days: 30, has_cost: true, document_name: 'PestAway_SAMPLE.pdf', legal_owner: 'Legal Demo User', summary: 'Monthly service per facility.' },
     facilities.map((f) => f.id),
     [{ facility_id: null, description: 'Monthly pest service', rate: 120, unit: 'per month', frequency: 'monthly', expected_quantity: 1, monthly_cap: null, escalator_pct: 0, start_date: '2025-04-01' }]);
+  // 10-14. Ancillary, maintenance and another physician.
+  const all = facilities.map((f) => f.id);
+  add({ ...base, id: 'c10', title: 'Institutional pharmacy services agreement', contract_type: 'service', category: 'Pharmacy', vendor_id: 'v8', counterparty_signer: 'Morgan Example, President', status: 'active', effective_date: '2025-01-01', expiry_date: '2027-12-31', auto_renew: true, renewal_term_months: 12, notice_days: 90, has_cost: true, document_name: 'RxCare_Pharmacy_SAMPLE.pdf', legal_owner: 'Legal Demo User', summary: 'Per patient day for house stock and consulting; drugs billed to payers.' },
+    all, [{ facility_id: null, description: 'Consultant pharmacist & house stock', rate: 1.85, unit: 'per bed per month', frequency: 'monthly', expected_quantity: 120, monthly_cap: null, escalator_pct: 2, start_date: '2025-01-01' }]);
+  add({ ...base, id: 'c11', title: 'Mobile x-ray and ultrasound services', contract_type: 'service', category: 'Mobile x-ray', vendor_id: 'v9', counterparty_signer: 'Drew Sample', status: 'active', effective_date: '2024-09-01', expiry_date: '2027-08-31', auto_renew: true, renewal_term_months: 12, notice_days: 60, has_cost: true, document_name: 'MobileView_SAMPLE.pdf', legal_owner: 'Legal Demo User', summary: 'Per-visit pricing for Part A residents.' },
+    ['f1', 'f2', 'f3', 'f5', 'f6', 'f7'], [
+      { facility_id: null, description: 'Portable x-ray, per visit', rate: 95, unit: 'per visit', frequency: 'per occurrence', expected_quantity: 12, monthly_cap: null, escalator_pct: 0, start_date: '2024-09-01' },
+      { facility_id: null, description: 'Portable ultrasound, per visit', rate: 160, unit: 'per visit', frequency: 'per occurrence', expected_quantity: 3, monthly_cap: null, escalator_pct: 0, start_date: '2024-09-01' },
+    ]);
+  add({ ...base, id: 'c12', title: 'Elevator maintenance agreement', contract_type: 'service', category: 'Elevator maintenance', vendor_id: 'v10', counterparty_signer: 'Quinn Demo', status: 'active', effective_date: '2022-01-01', expiry_date: '2027-06-30', auto_renew: true, renewal_term_months: 60, notice_days: 120, has_cost: true, document_name: 'LiftRight_SAMPLE.pdf', legal_owner: 'Legal Demo User', summary: 'Full maintenance, 5-year auto renewal. Watch the long notice window.' },
+    ['f1', 'f2', 'f4', 'f5', 'f7', 'f8'], [{ facility_id: null, description: 'Full-service maintenance, per elevator', rate: 410, unit: 'per month', frequency: 'monthly', expected_quantity: 2, monthly_cap: null, escalator_pct: 4, start_date: '2022-01-01' }]);
+  add({ ...base, id: 'c13', title: 'HVAC preventive maintenance agreement', contract_type: 'service', category: 'HVAC maintenance', vendor_id: 'v11', counterparty_signer: 'Riley Test', status: 'draft', effective_date: '2027-01-01', expiry_date: '2028-12-31', auto_renew: false, renewal_term_months: null, notice_days: 30, has_cost: true, document_name: null, legal_owner: 'Legal Demo User', summary: 'New agreement in draft. Quarterly PM visits.' },
+    all, [{ facility_id: null, description: 'Quarterly preventive maintenance visit', rate: 1200, unit: 'per visit', frequency: 'quarterly', expected_quantity: 1, monthly_cap: null, escalator_pct: 0, start_date: '2027-01-01' }]);
+  add({ ...base, id: 'c14', title: 'Consulting psychiatrist agreement', contract_type: 'physician', category: 'Psychiatry', vendor_id: 'v12', counterparty_signer: 'Jamie Sample, MD', status: 'active', effective_date: '2025-05-01', expiry_date: '2027-04-30', auto_renew: true, renewal_term_months: 12, notice_days: 60, has_cost: false, document_name: 'Psych_Sample_SAMPLE.pdf', legal_owner: 'Legal Demo User', summary: 'No cost to facility. Physician bills payers.' },
+    ['f4', 'f7'], []);
   // Pinecrest IRF line-specific scope for medical director (line-level example)
   scopes.push({ id: `s${++sid}`, contract_id: 'c5', facility_id: 'f5', service_line_id: 'l5-3' });
 

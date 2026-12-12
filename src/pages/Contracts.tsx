@@ -1,49 +1,123 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useStore } from '../store';
-import { Page, StatusPill } from '../components/ui';
-import { CONTRACT_TYPES, CONTRACT_TYPE_LABEL, CONTRACT_STATUSES, STATUS_LABEL } from '../types';
-import { dateFmt, nextExpiry, rateFmt, rateOn, today } from '../lib/pricing';
+import { StatusPill } from '../components/ui';
+import { SERVICE_GROUPS, groupOf, type Contract } from '../types';
+import { applicableTerms, dateFmt, isInForce, money, monthlyEstimate, nextExpiry, rateFmt, rateOn, today } from '../lib/pricing';
 
+/** Facility browser: facilities on the left, the selected facility's contracts grouped by service type on the right. */
 export default function Contracts() {
   const { ds } = useStore();
-  const [type, setType] = useState('');
-  const [status, setStatus] = useState('');
-  const [fac, setFac] = useState('');
+  const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
-  const ven = (id: string) => ds.vendors.find((v) => v.id === id)?.name ?? '';
+  const sel = params.get('f');
   const t = today();
-  const rows = ds.contracts.filter((c) =>
-    (!type || c.contract_type === type) && (!status || c.status === status) &&
-    (!fac || ds.scopes.some((s) => s.contract_id === c.id && s.facility_id === fac)) &&
-    (!q || `${c.title} ${ven(c.vendor_id)} ${c.category}`.toLowerCase().includes(q.toLowerCase())));
+
+  const contractsAt = (fid: string) => {
+    const ids = new Set(ds.scopes.filter((s) => s.facility_id === fid).map((s) => s.contract_id));
+    return ds.contracts.filter((c) => ids.has(c.id));
+  };
+  const facilities = ds.facilities.filter((f) => !q || `${f.name} ${f.city} ${f.code}`.toLowerCase().includes(q.toLowerCase()));
+  const facility = ds.facilities.find((f) => f.id === sel);
+
   return (
-    <Page title="Contracts" sub="Each contract is stored once and linked to every facility and service line it covers.">
-      <div className="filters">
-        <input placeholder="Search title, vendor, category" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{CONTRACT_TYPES.map((x) => <option key={x} value={x}>{CONTRACT_TYPE_LABEL[x]}</option>)}</select>
-        <select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{CONTRACT_STATUSES.map((x) => <option key={x} value={x}>{STATUS_LABEL[x]}</option>)}</select>
-        <select value={fac} onChange={(e) => setFac(e.target.value)}><option value="">All facilities</option>{ds.facilities.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
-      </div>
+    <div className="browser">
+      <aside className="flist">
+        <input placeholder="Find a facility" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a facility" />
+        <button className={`fitem ${!sel ? 'on' : ''}`} onClick={() => setParams({})}>
+          <b>All facilities</b><span className="small muted">Overview</span>
+        </button>
+        {facilities.map((f) => (
+          <button key={f.id} className={`fitem ${sel === f.id ? 'on' : ''}`} onClick={() => setParams({ f: f.id })}>
+            <b>{f.name}</b>
+            <span className="small muted">{ds.lines.filter((l) => l.facility_id === f.id).map((l) => l.line_type).join(' · ')}</span>
+            <span className="count">{contractsAt(f.id).length}</span>
+          </button>
+        ))}
+        <Link className="small" to="/contracts/all">Search every contract as a list</Link>
+      </aside>
+      <section className="fpane">
+        {facility ? <FacilityPane fid={facility.id} contracts={contractsAt(facility.id)} t={t} /> : <Overview contractsAt={contractsAt} onPick={(id) => setParams({ f: id })} />}
+      </section>
+    </div>
+  );
+}
+
+function Overview({ contractsAt, onPick }: { contractsAt: (fid: string) => Contract[]; onPick: (id: string) => void }) {
+  const { ds } = useStore();
+  const groups = SERVICE_GROUPS.filter((g) => ds.contracts.some((c) => groupOf(c) === g));
+  return (
+    <>
+      <h1>Contracts by facility</h1>
+      <p className="muted">{ds.organization.name}. Pick a facility to see its contracts by service type. Numbers count contracts; red means one is expired or under legal review.</p>
       <div className="card scroll">
-        <table>
-          <thead><tr><th>Contract</th><th>Type</th><th>Status</th><th>Facilities</th><th>Pricing</th><th>Term ends</th></tr></thead>
-          <tbody>{rows.map((c) => {
-            const n = new Set(ds.scopes.filter((s) => s.contract_id === c.id).map((s) => s.facility_id)).size;
-            const terms = ds.terms.filter((x) => x.contract_id === c.id);
+        <table className="matrix">
+          <thead><tr><th>Facility</th>{groups.map((g) => <th key={g} className="c">{g}</th>)}</tr></thead>
+          <tbody>{ds.facilities.map((f) => {
+            const cs = contractsAt(f.id);
             return (
-              <tr key={c.id}>
-                <td><Link to={`/contracts/${c.id}`}><b>{c.title}</b></Link><div className="small muted">{ven(c.vendor_id)} · {c.category}</div></td>
-                <td>{CONTRACT_TYPE_LABEL[c.contract_type]}</td>
-                <td><StatusPill s={c.status} /></td>
-                <td>{n === ds.facilities.length ? 'All' : n}</td>
-                <td className="small">{c.has_cost ? terms.slice(0, 2).map((x) => <div key={x.id}>{x.description}: {rateFmt(rateOn(x, t))} {x.unit}</div>) : <span className="muted">No cost</span>}</td>
-                <td>{dateFmt(nextExpiry(c, t))}<div className="small muted">{c.auto_renew ? `Auto renews ${c.renewal_term_months ?? ''} mo` : 'No auto renew'}</div></td>
+              <tr key={f.id} onClick={() => onPick(f.id)} className="clickable">
+                <td><b>{f.name}</b><div className="small muted">{f.city}, {f.state}</div></td>
+                {groups.map((g) => {
+                  const inG = cs.filter((c) => groupOf(c) === g);
+                  const issue = inG.some((c) => c.status === 'expired' || c.status === 'under_review');
+                  return <td key={g} className="c">{inG.length ? <span className={`dot ${issue ? 'issue' : ''}`}>{inG.length}</span> : <span className="muted">–</span>}</td>;
+                })}
               </tr>
             );
           })}</tbody>
         </table>
       </div>
-    </Page>
+    </>
+  );
+}
+
+function FacilityPane({ fid, contracts, t }: { fid: string; contracts: Contract[]; t: string }) {
+  const { ds } = useStore();
+  const f = ds.facilities.find((x) => x.id === fid)!;
+  const lines = ds.lines.filter((l) => l.facility_id === fid);
+  const vendor = (id: string) => ds.vendors.find((v) => v.id === id)!;
+  const monthlyFor = (c: Contract) =>
+    isInForce(c, t) ? applicableTerms(ds, c.vendor_id, fid, t).rows.filter((r) => r.contract.id === c.id).reduce((s, r) => s + monthlyEstimate(r.term, t), 0) : 0;
+  const total = contracts.reduce((s, c) => s + monthlyFor(c), 0);
+  const groups = SERVICE_GROUPS.map((g) => ({ g, cs: contracts.filter((c) => groupOf(c) === g) })).filter((x) => x.cs.length);
+
+  return (
+    <>
+      <div className="page-h">
+        <div>
+          <h1>{f.name}</h1>
+          <p className="muted">{f.code} · {f.city}, {f.state} · {lines.map((l) => `${l.line_type} (${l.beds} beds)`).join(', ')}</p>
+        </div>
+        <div className="kpi"><div className="stat-v">{money(Math.round(total))}</div><div className="stat-l">Expected monthly contracted spend</div></div>
+      </div>
+      {groups.map(({ g, cs }) => (
+        <section key={g} className="group">
+          <h2>{g} <span className="muted small">{cs.length}</span></h2>
+          <div className="svc-list">
+            {cs.map((c) => {
+              const v = vendor(c.vendor_id);
+              const terms = applicableTerms(ds, c.vendor_id, fid, t).rows.filter((r) => r.contract.id === c.id);
+              const line = ds.scopes.find((s) => s.contract_id === c.id && s.facility_id === fid && s.service_line_id);
+              return (
+                <Link key={c.id} to={`/contracts/${c.id}`} className="svc">
+                  <div className="svc-main">
+                    <div className="svc-cat">{c.category}{line && <span className="pill">{ds.lines.find((l) => l.id === line.service_line_id)?.line_type} only</span>}</div>
+                    <div className="svc-vendor">{v.name}</div>
+                  </div>
+                  <div className="svc-price small">
+                    {c.has_cost ? terms.slice(0, 2).map((r) => <div key={r.term.id}>{rateFmt(rateOn(r.term, t))} {r.term.unit}</div>) : <span className="muted">No cost</span>}
+                  </div>
+                  <div className="svc-end small">
+                    <StatusPill s={c.status} />
+                    <div className="muted">{c.expiry_date ? `Ends ${dateFmt(nextExpiry(c, t))}` : 'No end date'}</div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </>
   );
 }

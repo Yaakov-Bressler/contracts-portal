@@ -61,3 +61,25 @@ input.num{width:110px;text-align:right}
 .login{min-height:100vh;display:grid;place-items:center;background:#00463c;padding:16px}
 .login-card{max-width:420px;width:100%}
 @media(max-width:800px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.side nav{flex-direction:row;flex-wrap:wrap}main{padding:0 14px 40px}.banner{margin:0 -14px 16px;padding:8px 14px}}
+.browser{display:grid;grid-template-columns:280px minmax(0,1fr);gap:22px;align-items:start;padding-top:4px}
+.flist{display:flex;flex-direction:column;gap:4px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;padding-bottom:12px}
+.flist input{margin-bottom:6px}
+.fitem{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;background:none;border:1px solid transparent;border-left:3px solid transparent;padding:9px 10px;cursor:pointer;border-radius:3px;gap:0 8px}
+.fitem b{font-weight:600;font-size:15px}.fitem .small{grid-column:1}
+.fitem .count{grid-row:1/3;grid-column:2;align-self:center;font-size:13px;color:var(--mut)}
+.fitem:hover{background:var(--pan)}
+.fitem.on{background:var(--pan);border-left-color:var(--red)}
+.fpane h1{margin-top:4px}
+.kpi{text-align:right}.kpi .stat-v{font-family:'Source Serif 4',serif;font-size:28px}.kpi .stat-l{font-size:13px;color:var(--mut)}
+.group{margin-bottom:22px}
+.group h2{border-top:2px solid var(--ink);padding-top:10px}
+.svc-list{display:flex;flex-direction:column}
+.svc{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 150px;gap:12px;padding:12px 10px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit;align-items:center}
+.svc:hover{background:var(--pan)}
+.svc-cat{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.svc-vendor{color:var(--mut);font-size:14px}
+.svc-end{text-align:right}
+.matrix th.c,.matrix td.c{text-align:center}
+.clickable{cursor:pointer}.clickable:hover{background:var(--pan)}
+.dot{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:99px;background:#d8efe0;color:#1f5f35;font-weight:600;font-size:13px}
+.dot.issue{background:#f8d4d2;color:#8a0f0a}
+@media(max-width:900px){.browser{grid-template-columns:1fr}.flist{position:static;max-height:260px}.svc{grid-template-columns:1fr}.svc-end{text-align:left}}

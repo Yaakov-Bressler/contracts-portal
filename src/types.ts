@@ -149,3 +149,17 @@ export interface Dataset {
   notes: ContractNote[];
   checks: InvoiceCheck[];
 }
+
+/** High-level service groups shown per facility. */
+export const SERVICE_GROUPS = ['Physicians', 'Ancillary services', 'Maintenance', 'Environmental & waste', 'Transfer agreements', 'Other'] as const;
+export type ServiceGroup = (typeof SERVICE_GROUPS)[number];
+const GROUP_OF: Record<string, ServiceGroup> = {
+  'Medical director': 'Physicians', 'Attending physician': 'Physicians', Psychiatry: 'Physicians',
+  Pharmacy: 'Ancillary services', 'Mobile x-ray': 'Ancillary services', 'Laundry & linen': 'Ancillary services', Lab: 'Ancillary services',
+  'Elevator maintenance': 'Maintenance', 'HVAC maintenance': 'Maintenance',
+  Trash: 'Environmental & waste', 'Medical waste': 'Environmental & waste', 'Pest control': 'Environmental & waste',
+  'Hospital transfer': 'Transfer agreements',
+};
+export function groupOf(c: { category: string; contract_type: ContractType }): ServiceGroup {
+  return GROUP_OF[c.category] ?? (c.contract_type === 'physician' ? 'Physicians' : c.contract_type === 'transfer' ? 'Transfer agreements' : 'Other');
+}

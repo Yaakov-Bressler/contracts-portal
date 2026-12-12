@@ -101,6 +101,6 @@ export function evaluate(lines: InvoiceLine[], contractsFound: number, notInForc
 
 export const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const money = (n: number) => '$' + fmt(n);
-export const rateFmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+export const rateFmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 2 });
 export const dateFmt = (iso: string | null) =>
   iso ? new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : 'No end date';
