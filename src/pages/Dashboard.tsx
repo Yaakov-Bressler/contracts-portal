@@ -1,66 +1,60 @@
 import { Link } from 'react-router-dom';
 import { useStore } from '../store';
 import { Page, Stat, ResultPill } from '../components/ui';
-import { money, monthlyEstimate, noticeDeadline, nextExpiry, today, daysBetween, dateFmt, isInForce } from '../lib/pricing';
+import { TAXONOMY, REQUIRED_TYPES, groupOfType } from '../taxonomy';
+import { money, monthlyTotal, noticeDeadline, today, daysBetween, dateFmt, isLapsed } from '../lib/pricing';
 
 export default function Dashboard() {
   const { ds } = useStore();
   const t = today();
   const facName = (id: string) => ds.facilities.find((f) => f.id === id)?.name ?? '';
   const venName = (id: string) => ds.vendors.find((v) => v.id === id)?.name ?? '';
+  const where = (cid: string) => { const fs = ds.scopes.filter((s) => s.contract_id === cid); return fs.length > 1 ? `${fs.length} facilities` : facName(fs[0]?.facility_id); };
 
-  let monthly = 0;
-  for (const c of ds.contracts.filter((c) => isInForce(c, t))) {
-    const facs = ds.scopes.filter((s) => s.contract_id === c.id).map((s) => s.facility_id);
-    for (const f of new Set(facs)) {
-      const terms = ds.terms.filter((x) => x.contract_id === c.id && (x.facility_id === null || x.facility_id === f));
-      const specific = new Set(terms.filter((x) => x.facility_id === f).map((x) => x.description.split(',')[0]));
-      for (const term of terms) if (!(term.facility_id === null && specific.has(term.description.split(',')[0]))) monthly += monthlyEstimate(term, t);
-    }
-  }
+  const spendByGroup = TAXONOMY.map((g) => ({ g: g.group, v: ds.contracts.filter((c) => groupOfType(c.category) === g.group).reduce((s, c) => s + monthlyTotal(ds, c, t), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  const monthly = spendByGroup.reduce((s, x) => s + x.v, 0);
+  const lapsed = ds.contracts.filter((c) => isLapsed(c, t));
+  const notice = ds.contracts.filter((c) => !isLapsed(c, t) && c.status !== 'terminated' && !c.decision).map((c) => ({ c, n: noticeDeadline(c, t) })).filter((x) => x.n && daysBetween(t, x.n) >= 0 && daysBetween(t, x.n) <= 60).sort((a, b) => a.n!.localeCompare(b.n!));
   const flagged = ds.checks.filter((c) => c.result !== 'match');
-  const upcoming = ds.contracts
-    .map((c) => ({ c, n: noticeDeadline(c, t) }))
-    .filter((x) => x.n && daysBetween(t, x.n) <= 120 && x.c.status !== 'terminated')
-    .sort((a, b) => a.n!.localeCompare(b.n!));
-  const review = ds.contracts.filter((c) => c.status === 'under_review' || c.status === 'draft');
+  const caught = flagged.reduce((s, c) => s + Math.max(0, c.variance), 0);
+  const gaps = ds.facilities.filter((f) => f.entity_type === 'Facility').flatMap((f) => REQUIRED_TYPES.filter((rt) => !ds.contracts.some((c) => c.category === rt && ds.scopes.some((s) => s.contract_id === c.id && s.facility_id === f.id))).map((rt) => ({ f, rt })));
 
   return (
-    <Page title="Dashboard" sub={`${ds.facilities.length} facilities, ${ds.lines.length} service lines, ${ds.vendors.length} vendors`}>
+    <Page title={`${lapsed.length} lapsed contracts and ${notice.length} notice deadlines in the next 60 days need a decision`} sub={`${ds.facilities.length} entities · ${ds.contracts.length} contracts · ${ds.vendors.length} vendors`}>
       <div className="stats">
-        <Stat label="Contracts on file" value={ds.contracts.length} />
         <Stat label="Expected monthly contracted spend" value={money(Math.round(monthly))} />
-        <Stat label="Flagged invoices" value={flagged.length} tone={flagged.length ? 'bad' : 'good'} />
-        <Stat label="Notice deadlines in 120 days" value={upcoming.length} tone={upcoming.length ? 'warn' : undefined} />
-        <Stat label="Awaiting legal review" value={review.length} />
+        <Stat label="Lapsed, still in use" value={lapsed.length} tone={lapsed.length ? 'bad' : 'good'} />
+        <Stat label="Notice due in 60 days, undecided" value={notice.length} tone={notice.length ? 'warn' : undefined} />
+        <Stat label="Overbilling caught by AP" value={money(caught)} tone="good" />
+        <Stat label="Required contracts missing" value={gaps.length} tone={gaps.length ? 'warn' : undefined} />
       </div>
       <div className="grid2">
         <section className="card">
-          <h2>Flagged invoices</h2>
-          {flagged.length === 0 ? <p className="muted">None.</p> : (
-            <table><thead><tr><th>Invoice</th><th>Facility</th><th className="n">Variance</th><th>Result</th></tr></thead><tbody>
-              {flagged.map((c) => (
-                <tr key={c.id}><td>{c.invoice_number}<div className="small muted">{venName(c.vendor_id)}</div></td><td>{facName(c.facility_id)}</td><td className="n">{money(c.variance)}</td><td><ResultPill r={c.result} /></td></tr>
-              ))}
-            </tbody></table>
-          )}
-          <Link to="/checks">Open the invoice check log</Link>
+          <h2>Where the money goes (per month)</h2>
+          {spendByGroup.map((x) => (
+            <div key={x.g} className="hbar"><span className="hbar-l">{x.g}</span><span className="bar"><span style={{ width: `${(x.v / spendByGroup[0].v) * 100}%` }} /></span><span className="hbar-v">{money(Math.round(x.v))}</span></div>
+          ))}
         </section>
         <section className="card">
-          <h2>Upcoming notice deadlines</h2>
-          <table><thead><tr><th>Contract</th><th>Notice by</th><th>Term ends</th></tr></thead><tbody>
-            {upcoming.map(({ c, n }) => {
-              const d = daysBetween(t, n!);
-              return (
-                <tr key={c.id}>
-                  <td><Link to={`/contracts/${c.id}`}>{c.title}</Link><div className="small muted">{venName(c.vendor_id)}</div></td>
-                  <td><span className={`pill ${d < 0 ? 'r-mismatch' : d < 45 ? 'st-under_review' : ''}`}>{d < 0 ? 'Passed' : `${d} days`}</span><div className="small muted">{dateFmt(n)}</div></td>
-                  <td>{dateFmt(nextExpiry(c, t))}<div className="small muted">{c.auto_renew ? 'Auto renews' : 'Ends'}</div></td>
-                </tr>
-              );
-            })}
-          </tbody></table>
-          <Link to="/renewals">All renewals</Link>
+          <h2 className="bad-h">Lapsed contracts</h2>
+          <table><tbody>{lapsed.map((c) => (
+            <tr key={c.id}><td><Link to={`/contracts/${c.id}`}>{c.category}</Link><div className="small muted">{venName(c.vendor_id)} · {where(c.id)}</div></td><td className="small">Ended {dateFmt(c.expiry_date)}</td></tr>
+          ))}</tbody></table>
+          <Link to="/renewals">Open renewals</Link>
+        </section>
+        <section className="card">
+          <h2>Notice deadlines, next 60 days</h2>
+          <table><tbody>{notice.slice(0, 8).map(({ c, n }) => (
+            <tr key={c.id}><td><Link to={`/contracts/${c.id}`}>{c.category}</Link><div className="small muted">{venName(c.vendor_id)} · {where(c.id)}</div></td><td className="small"><span className="pill st-under_review">{daysBetween(t, n!)} days</span><div className="muted">{dateFmt(n)}</div></td></tr>
+          ))}</tbody></table>
+        </section>
+        <section className="card">
+          <h2>Flagged invoices</h2>
+          <table><tbody>{flagged.map((c) => (
+            <tr key={c.id}><td>{c.invoice_number}<div className="small muted">{venName(c.vendor_id)} · {facName(c.facility_id)}</div></td><td className="n">{money(c.variance)}</td><td><ResultPill r={c.result} /></td></tr>
+          ))}</tbody></table>
+          <h2 style={{ marginTop: 16 }}>Required contracts missing</h2>
+          <ul className="plain">{gaps.map(({ f, rt }) => <li key={f.id + rt}><Link to={`/contracts?f=${f.id}`}>{f.name}</Link><span className="small muted">{rt}</span></li>)}</ul>
         </section>
       </div>
     </Page>

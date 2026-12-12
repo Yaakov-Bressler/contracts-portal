@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom';
 import { useStore, uid } from '../store';
 import { Page } from '../components/ui';
 import type { InvoiceLine } from '../types';
-import { applicableTerms, evaluate, expectedAmount, money, rateFmt, rateOn, dateFmt, isInForce } from '../lib/pricing';
+import { applicableTerms, evaluate, expectedAmount, money, rateFmt, rateOn, dateFmt, isInForce, isLapsed } from '../lib/pricing';
 
 export default function InvoiceCheckPage() {
   const { ds, addCheck, user } = useStore();
-  const [vendorId, setVendorId] = useState('v1');
-  const [facilityId, setFacilityId] = useState('f2');
+  const [vendorId, setVendorId] = useState(ds.checks[0]?.vendor_id ?? ds.vendors[0].id);
+  const [facilityId, setFacilityId] = useState(ds.checks[0]?.facility_id ?? ds.facilities[0].id);
   const [date, setDate] = useState('2026-11-30');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [entries, setEntries] = useState<Record<string, { q: string; b: string }>>({});
@@ -26,7 +26,7 @@ export default function InvoiceCheckPage() {
     }).filter((l) => l.quantity || l.billed_amount),
     ...extra.filter((x) => x.d || x.b).map((x) => ({ price_term_id: null, description: x.d || 'Uncontracted charge', quantity: 1, billed_amount: parseFloat(x.b) || 0, expected_amount: null })),
   ];
-  const notInForce = contracts.length > 0 && !contracts.some((c) => isInForce(c, date));
+  const notInForce = contracts.length > 0 && !contracts.some((c) => isInForce(c, date) && !isLapsed(c, date));
   const ev = evaluate(lines, contracts.length, notInForce);
   const set = (id: string, f: 'q' | 'b', v: string) => setEntries((s) => ({ ...s, [key + id]: { ...(s[key + id] ?? { q: '', b: '' }), [f]: v } }));
 
@@ -41,7 +41,7 @@ export default function InvoiceCheckPage() {
     <Page title="Check an invoice" sub="Compare what a vendor billed with the contract rate in force on the invoice date, including escalators and monthly caps.">
       <div className="card">
         <div className="form4">
-          <label>Vendor<select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>{ds.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
+          <label>Vendor<select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>{[...ds.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
           <label>Facility<select value={facilityId} onChange={(e) => setFacilityId(e.target.value)}>{ds.facilities.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
           <label>Invoice date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label>Invoice number<input value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} placeholder="e.g. ACME-55821" /></label>

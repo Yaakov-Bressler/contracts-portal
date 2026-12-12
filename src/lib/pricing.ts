@@ -90,7 +90,7 @@ export function evaluate(lines: InvoiceLine[], contractsFound: number, notInForc
   const billed = round2(lines.reduce((s, l) => s + (l.billed_amount || 0), 0));
   const expected = round2(lines.reduce((s, l) => s + (l.expected_amount ?? 0), 0));
   if (contractsFound === 0) return { result: 'no_contract', issues: ['No contract on file for this vendor at this facility'], expected, billed };
-  if (notInForce) issues.push('Contract was not in force on the invoice date (expired, draft or not yet effective)');
+  if (notInForce) issues.push('Contract was not in force on the invoice date (lapsed, draft or not yet effective). Hold until legal decides.');
   for (const l of lines) {
     if (l.expected_amount == null) issues.push(`"${l.description}" is not a contracted charge`);
     else if (l.billed_amount - l.expected_amount > TOLERANCE) issues.push(`Billed ${money(l.billed_amount - l.expected_amount)} above contract for "${l.description}"`);
@@ -104,3 +104,22 @@ export const money = (n: number) => '$' + fmt(n);
 export const rateFmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 2 });
 export const dateFmt = (iso: string | null) =>
   iso ? new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : 'No end date';
+
+/** Ended, did not auto renew, and nobody has closed it out: still being treated as live. */
+export function isLapsed(c: Contract, date = today()) {
+  return (c.status === 'active' || c.status === 'under_review') && !!c.expiry_date && c.expiry_date < date && !c.auto_renew;
+}
+
+/** Expected monthly spend for one contract at one facility. */
+export function monthlyAt(ds: Dataset, c: Contract, facilityId: string, date = today()) {
+  if (!isInForce(c, date) || isLapsed(c, date)) return 0;
+  return applicableTerms(ds, c.vendor_id, facilityId, date).rows.filter((r) => r.contract.id === c.id).reduce((s, r) => s + monthlyEstimate(r.term, date), 0);
+}
+
+/** Expected monthly spend for a contract across every facility it covers. */
+export function monthlyTotal(ds: Dataset, c: Contract, date = today()) {
+  const facs = new Set(ds.scopes.filter((s) => s.contract_id === c.id).map((s) => s.facility_id));
+  let sum = 0;
+  for (const f of facs) sum += monthlyAt(ds, c, f, date);
+  return sum;
+}

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useStore, can, uid } from '../store';
 import { Page, StatusPill } from '../components/ui';
-import { CONTRACT_STATUSES, CONTRACT_TYPE_LABEL, STATUS_LABEL, type ContractStatus } from '../types';
-import { dateFmt, money, nextExpiry, noticeDeadline, rateFmt, rateOn, today } from '../lib/pricing';
+import { CONTRACT_STATUSES, STATUS_LABEL, DECISIONS, DECISION_LABEL, type ContractStatus, type Decision } from '../types';
+import { groupOfType, TYPE_FIELDS } from '../taxonomy';
+import { dateFmt, money, nextExpiry, noticeDeadline, rateFmt, rateOn, today, isLapsed, monthlyTotal } from '../lib/pricing';
 
 export default function ContractDetail() {
   const { id } = useParams();
@@ -21,7 +22,8 @@ export default function ContractDetail() {
   const lineName = (lid: string | null) => (lid ? ds.lines.find((l) => l.id === lid)?.line_type : null);
 
   return (
-    <Page title={c.title} sub={<><StatusPill s={c.status} /> {CONTRACT_TYPE_LABEL[c.contract_type]} · {c.category}</>} actions={<Link to="/contracts">All contracts</Link>}>
+    <Page title={c.title} sub={<>{isLapsed(c, t) ? <span className="pill r-mismatch">Lapsed</span> : <StatusPill s={c.status} />} {groupOfType(c.category)} › {c.category}{c.is_master && <span className="pill">Master agreement</span>}</>} actions={<Link to="/contracts">Back to facilities</Link>}>
+      {isLapsed(c, t) && <div className="verdict bad" style={{ marginTop: 0, marginBottom: 16 }}><b>This contract ended {dateFmt(c.expiry_date)} and does not auto renew.</b> Invoices against it are flagged for AP until legal records a decision below.</div>}
       <div className="grid2">
         <section className="card">
           <h2>Parties and terms</h2>
@@ -36,6 +38,25 @@ export default function ContractDetail() {
             <dt>Document</dt><dd>{c.document_name ? <span className="doc">{c.document_name}</span> : <span className="muted">None uploaded</span>}<div className="small muted">Sample placeholder. The full version stores the signed PDF.</div></dd>
           </dl>
           <p>{c.summary}</p>
+          {(TYPE_FIELDS[c.category] || Object.keys(c.attributes).length > 0) && (
+            <>
+              <h2>{c.category} details</h2>
+              <dl className="dl">{(TYPE_FIELDS[c.category] ?? Object.keys(c.attributes)).map((k) => <Fragment key={k}><dt>{k}</dt><dd>{c.attributes[k] ?? <span className="muted">Not recorded</span>}</dd></Fragment>)}</dl>
+            </>
+          )}
+          {c.has_cost && <p className="small muted">Expected spend under this contract: <b>{money(Math.round(monthlyTotal(ds, c, t)))}</b> per month across {new Set(scopes.map((s) => s.facility_id)).size} {scopes.length === 1 ? 'facility' : 'facilities'}.</p>}
+          <h2>Renewal decision</h2>
+          {editable ? (
+            <div className="decide">
+              {DECISIONS.map((d) => (
+                <button key={d} className={`btn ghost ${c.decision === d ? 'sel' : ''}`} onClick={() => {
+                  updateContract({ ...c, decision: d as Decision, decision_owner: user!.name });
+                  addNote({ id: uid(), contract_id: c.id, author: user!.name, body: `Renewal decision: ${DECISION_LABEL[d]}`, created_at: new Date().toISOString() });
+                }}>{DECISION_LABEL[d]}</button>
+              ))}
+            </div>
+          ) : null}
+          <p className="small">{c.decision ? <>Decision: <b>{DECISION_LABEL[c.decision]}</b> ({c.decision_owner})</> : <span className="muted">No decision recorded yet. Notice deadline {dateFmt(noticeDeadline(c, t))}.</span>}</p>
           {editable && (
             <label>Status
               <select value={c.status} onChange={(e) => {

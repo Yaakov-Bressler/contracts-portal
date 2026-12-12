@@ -22,7 +22,7 @@ export const STATUS_LABEL: Record<ContractStatus, string> = {
   terminated: 'Terminated',
 };
 
-export const UNITS = ['per pickup', 'per month', 'per lb', 'per container', 'per hour', 'per visit', 'per year', 'per bed per month', 'flat fee'] as const;
+export const UNITS = ['per pickup', 'per month', 'per lb', 'per container', 'per hour', 'per visit', 'per year', 'per bed per month', 'per resident day', 'per treatment', 'per trip', 'per kWh', 'per therm', 'per test', 'flat fee'] as const;
 export type Unit = (typeof UNITS)[number];
 
 export const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'annual', 'per occurrence'] as const;
@@ -37,7 +37,11 @@ export interface Facility {
   city: string;
   state: string;
   region: string;
+  entity_type: EntityType;
 }
+
+export const ENTITY_TYPES = ['Facility', 'Dialysis', 'Home Care', 'Hospice', 'Corporate'] as const;
+export type EntityType = (typeof ENTITY_TYPES)[number];
 
 export interface ServiceLine {
   id: string;
@@ -53,6 +57,7 @@ export interface Vendor {
   contact_name: string;
   contact_email: string;
   phone: string;
+  aliases: string[]; // other spellings found in old records, merged into this vendor
 }
 
 export interface Contract {
@@ -73,7 +78,15 @@ export interface Contract {
   document_path: string | null;
   legal_owner: string | null;
   summary: string;
+  attributes: Record<string, string>; // type-specific fields, e.g. bin size, hours
+  is_master: boolean; // one agreement covering many facilities
+  decision: Decision | null; // legal's call on the next renewal
+  decision_owner: string | null;
 }
+
+export const DECISIONS = ['renew', 'renegotiate', 'terminate'] as const;
+export type Decision = (typeof DECISIONS)[number];
+export const DECISION_LABEL: Record<Decision, string> = { renew: 'Renew as is', renegotiate: 'Renegotiate', terminate: 'Terminate' };
 
 /** Which facility (and optionally which line on that property) a contract covers. */
 export interface ContractScope {
@@ -148,18 +161,4 @@ export interface Dataset {
   terms: PriceTerm[];
   notes: ContractNote[];
   checks: InvoiceCheck[];
-}
-
-/** High-level service groups shown per facility. */
-export const SERVICE_GROUPS = ['Physicians', 'Ancillary services', 'Maintenance', 'Environmental & waste', 'Transfer agreements', 'Other'] as const;
-export type ServiceGroup = (typeof SERVICE_GROUPS)[number];
-const GROUP_OF: Record<string, ServiceGroup> = {
-  'Medical director': 'Physicians', 'Attending physician': 'Physicians', Psychiatry: 'Physicians',
-  Pharmacy: 'Ancillary services', 'Mobile x-ray': 'Ancillary services', 'Laundry & linen': 'Ancillary services', Lab: 'Ancillary services',
-  'Elevator maintenance': 'Maintenance', 'HVAC maintenance': 'Maintenance',
-  Trash: 'Environmental & waste', 'Medical waste': 'Environmental & waste', 'Pest control': 'Environmental & waste',
-  'Hospital transfer': 'Transfer agreements',
-};
-export function groupOf(c: { category: string; contract_type: ContractType }): ServiceGroup {
-  return GROUP_OF[c.category] ?? (c.contract_type === 'physician' ? 'Physicians' : c.contract_type === 'transfer' ? 'Transfer agreements' : 'Other');
 }

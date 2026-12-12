@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Dataset, Role, Contract, ContractNote, InvoiceCheck } from './types';
 import { buildSeed } from './seed';
 
-const KEY = 'contracts-portal-demo-v2';
+const KEY = 'contracts-portal-demo-v3';
 const USER_KEY = 'contracts-portal-user';
 
 export interface DemoUser { name: string; role: Role }

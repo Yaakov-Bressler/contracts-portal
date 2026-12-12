@@ -9,6 +9,7 @@ import ContractDetail from './pages/ContractDetail';
 import Renewals from './pages/Renewals';
 import Facilities, { FacilityDetail } from './pages/Facilities';
 import Vendors, { VendorDetail } from './pages/Vendors';
+import Import from './pages/Import';
 
 const ROLE_LABEL = { admin: 'Admin', ap: 'Accounts payable', legal: 'Legal' };
 
@@ -42,11 +43,12 @@ export default function App() {
           <div className="org">{ds.organization.name}</div>
           <nav>
             <NavLink to="/" end>Dashboard</NavLink>
+            <NavLink to="/contracts">Facilities & contracts</NavLink>
             {isAp && <NavLink to="/check">Check an invoice</NavLink>}
             <NavLink to="/checks">Invoice check log</NavLink>
-            <NavLink to="/contracts">Contracts by facility</NavLink>
-            <NavLink to="/renewals">Renewals & expirations</NavLink>
-            <NavLink to="/vendors">Vendors</NavLink>
+            <NavLink to="/renewals">Renewals & decisions</NavLink>
+            <NavLink to="/vendors">Vendors & spend</NavLink>
+            {user.role === 'admin' && <NavLink to="/import">Import from current system</NavLink>}
           </nav>
           <div className="who">
             <div>{user.name}</div>
@@ -69,6 +71,7 @@ export default function App() {
             <Route path="/facilities/:id" element={<FacilityDetail />} />
             <Route path="/vendors" element={<Vendors />} />
             <Route path="/vendors/:id" element={<VendorDetail />} />
+            <Route path="/import" element={<Import />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </main>
