@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useStore, can, uid } from '../store';
 import { Page, StatusPill } from '../components/ui';
 import { CONTRACT_STATUSES, STATUS_LABEL, DECISIONS, DECISION_LABEL, type ContractStatus, type Decision } from '../types';
@@ -8,21 +8,32 @@ import { dateFmt, money, nextExpiry, noticeDeadline, rateFmt, rateOn, today, isL
 
 export default function ContractDetail() {
   const { id } = useParams();
-  const { ds, user, updateContract, addNote } = useStore();
+  const { ds, user, live, updateContract, addNote, deleteContract, documentUrl } = useStore();
+  const nav = useNavigate();
   const [note, setNote] = useState('');
+  const [docErr, setDocErr] = useState<string | null>(null);
   const c = ds.contracts.find((x) => x.id === id);
   if (!c) return <Page title="Not found"><Link to="/contracts">Back to contracts</Link></Page>;
   const t = today();
-  const vendor = ds.vendors.find((v) => v.id === c.vendor_id)!;
+  const vendor = ds.vendors.find((v) => v.id === c.vendor_id) ?? { id: '', name: 'Unknown vendor' };
   const scopes = ds.scopes.filter((s) => s.contract_id === c.id);
   const terms = ds.terms.filter((x) => x.contract_id === c.id);
   const notes = ds.notes.filter((n) => n.contract_id === c.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const editable = can.editContracts(user!.role);
+  const openDoc = async () => {
+    setDocErr(null);
+    const url = c.document_path ? await documentUrl(c.document_path) : null;
+    if (url) window.open(url, '_blank', 'noopener'); else setDocErr('The file could not be opened.');
+  };
+  const remove = async () => {
+    if (!window.confirm(`Delete "${c.title}"? Its price lines, coverage and notes are deleted too. This cannot be undone.`)) return;
+    try { await deleteContract(c.id); nav('/contracts'); } catch (e) { setDocErr((e as Error).message); }
+  };
   const facName = (fid: string) => ds.facilities.find((f) => f.id === fid)?.name ?? '';
   const lineName = (lid: string | null) => (lid ? ds.lines.find((l) => l.id === lid)?.line_type : null);
 
   return (
-    <Page title={c.title} sub={<>{isLapsed(c, t) ? <span className="pill r-mismatch">Lapsed</span> : <StatusPill s={c.status} />} {groupOfType(c.category)} › {c.category}{c.is_master && <span className="pill">Master agreement</span>}</>} actions={<Link to="/contracts">Back to facilities</Link>}>
+    <Page title={c.title} sub={<>{isLapsed(c, t) ? <span className="pill r-mismatch">Lapsed</span> : <StatusPill s={c.status} />} {groupOfType(c.category)} › {c.category}{c.is_master && <span className="pill">Master agreement</span>}</>} actions={<>{editable && <Link className="btn" to={`/contracts/${c.id}/edit`}>Edit</Link>}{editable && <button className="btn ghost" onClick={remove}>Delete</button>}<Link to="/contracts">Back to facilities</Link></>}>
       {isLapsed(c, t) && <div className="verdict bad" style={{ marginTop: 0, marginBottom: 16 }}><b>This contract ended {dateFmt(c.expiry_date)} and does not auto renew.</b> Invoices against it are flagged for AP until legal records a decision below.</div>}
       <div className="grid2">
         <section className="card">
@@ -35,7 +46,7 @@ export default function ContractDetail() {
             <dt>Renewal</dt><dd>{c.auto_renew ? `Auto renews for ${c.renewal_term_months} months` : 'Does not auto renew'}</dd>
             <dt>Notice</dt><dd>{c.notice_days != null ? `${c.notice_days} days, by ${dateFmt(noticeDeadline(c, t))}` : 'n/a'}</dd>
             <dt>Legal owner</dt><dd>{c.legal_owner ?? 'Unassigned'}</dd>
-            <dt>Document</dt><dd>{c.document_name ? <span className="doc">{c.document_name}</span> : <span className="muted">None uploaded</span>}<div className="small muted">Sample placeholder. The full version stores the signed PDF.</div></dd>
+            <dt>Document</dt><dd>{c.document_name ? (c.document_path ? <button className="link-btn doc" onClick={openDoc}>{c.document_name}</button> : <span className="doc">{c.document_name}</span>) : <span className="muted">None uploaded{editable && <> · <Link to={`/contracts/${c.id}/edit`}>upload</Link></>}</span>}{!live && !c.document_path && c.document_name && <div className="small muted">Sample placeholder.</div>}{docErr && <div className="err">{docErr}</div>}</dd>
           </dl>
           <p>{c.summary}</p>
           {(TYPE_FIELDS[c.category] || Object.keys(c.attributes).length > 0) && (

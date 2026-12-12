@@ -5,6 +5,24 @@ import { TAXONOMY, REQUIRED_TYPES, groupOfType } from '../taxonomy';
 import { money, monthlyTotal, noticeDeadline, today, daysBetween, dateFmt, isLapsed } from '../lib/pricing';
 
 export default function Dashboard() {
+  const { ds, user } = useStore();
+  if (ds.facilities.length === 0) return <GetStarted admin={user?.role === 'admin'} />;
+  return <Overview />;
+}
+
+function GetStarted({ admin }: { admin: boolean }) {
+  return (
+    <Page title="Your database is empty. Here is how to fill it." sub="Three steps, in this order. Each one can be done by hand or from a spreadsheet.">
+      <div className="steps-grid">
+        <section className="card"><h2>1. Add your facilities</h2><p>Every building and entity, with its service lines (SNF, ALF, IRF) and bed counts.</p>{admin ? <Link className="btn" to="/admin/facilities">Add facilities</Link> : <p className="muted small">An admin does this.</p>}</section>
+        <section className="card"><h2>2. Add contracts</h2><p>One at a time with the form, or many at once from a CSV export of your current system.</p>{admin && <Link className="btn" to="/admin/import">Import from a spreadsheet</Link>} <Link className="btn ghost" to="/contracts/new">Add one contract</Link></section>
+        <section className="card"><h2>3. Invite your team</h2><p>AP and legal sign up on the login page. They get access once an admin gives them a role.</p>{admin && <Link className="btn ghost" to="/admin/users">Manage users</Link>}</section>
+      </div>
+    </Page>
+  );
+}
+
+function Overview() {
   const { ds } = useStore();
   const t = today();
   const facName = (id: string) => ds.facilities.find((f) => f.id === id)?.name ?? '';

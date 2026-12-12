@@ -1,6 +1,7 @@
 -- Contracts portal: production schema for Supabase (Postgres + Auth + Storage).
 -- Run once in the Supabase SQL editor. Mirrors src/types.ts.
 -- Roles: admin (everything), legal (edit contracts, decisions, notes), ap (read contracts, run invoice checks).
+-- New sign-ups have no role and see nothing until an admin assigns one.
 
 create type app_role as enum ('admin', 'ap', 'legal');
 create type entity_type as enum ('Facility', 'Dialysis', 'Home Care', 'Hospice', 'Corporate');
@@ -12,8 +13,10 @@ create table profiles (
   id uuid primary key references auth.users on delete cascade,
   email text not null,
   full_name text not null default '',
-  role app_role not null default 'ap'
+  role app_role            -- null until an admin grants access
 );
+
+create table settings (key text primary key, value text not null);
 
 create or replace function current_role_is(variadic roles app_role[]) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -54,7 +57,8 @@ create table contract_types (
 create table contracts (
   id uuid primary key default gen_random_uuid(),
   title text not null,
-  category text not null references contract_types(name),
+  contract_type text not null default 'service',  -- service | physician | transfer | other
+  category text not null references contract_types(name) on update cascade,
   vendor_id uuid not null references vendors,
   counterparty_signer text,
   status contract_status not null default 'draft',
@@ -130,6 +134,7 @@ create index on invoice_checks (vendor_id, facility_id);
 
 -- Row-level security: every signed-in staff member can read; writes depend on role.
 alter table profiles enable row level security;
+alter table settings enable row level security;
 alter table facilities enable row level security;
 alter table service_lines enable row level security;
 alter table vendors enable row level security;
@@ -140,6 +145,8 @@ alter table price_terms enable row level security;
 alter table contract_notes enable row level security;
 alter table invoice_checks enable row level security;
 
+create policy "staff read settings" on settings for select using (current_role_is('admin','ap','legal'));
+create policy "admin writes settings" on settings for all using (current_role_is('admin')) with check (current_role_is('admin'));
 create policy "read own profile" on profiles for select using (id = auth.uid() or current_role_is('admin'));
 create policy "admin manages profiles" on profiles for all using (current_role_is('admin')) with check (current_role_is('admin'));
 
@@ -164,6 +171,7 @@ create policy "ap records checks" on invoice_checks for insert with check (curre
 insert into storage.buckets (id, name, public) values ('contracts', 'contracts', false) on conflict do nothing;
 create policy "staff read documents" on storage.objects for select using (bucket_id = 'contracts' and current_role_is('admin','ap','legal'));
 create policy "legal uploads documents" on storage.objects for insert with check (bucket_id = 'contracts' and current_role_is('admin','legal'));
+create policy "legal removes documents" on storage.objects for delete using (bucket_id = 'contracts' and current_role_is('admin','legal'));
 
 -- New sign-ups get a profile with the lowest-privilege role; an admin promotes them.
 create or replace function handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
