@@ -174,9 +174,17 @@ create policy "legal uploads documents" on storage.objects for insert with check
 create policy "legal removes documents" on storage.objects for delete using (bucket_id = 'contracts' and current_role_is('admin','legal'));
 
 -- New sign-ups get a profile with the lowest-privilege role; an admin promotes them.
+-- Roles granted ahead of sign-up: when this email signs up, the profile gets this role.
+create table pending_roles (email text primary key, role app_role not null);
+alter table pending_roles enable row level security;
+create policy "admin manages pending roles" on pending_roles for all using (current_role_is('admin')) with check (current_role_is('admin'));
+
 create or replace function handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into profiles (id, email, full_name) values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', ''));
+  insert into profiles (id, email, full_name, role)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', ''),
+          (select role from pending_roles where lower(email) = lower(new.email)));
+  delete from pending_roles where lower(email) = lower(new.email);
   return new;
 end $$;
 create trigger on_auth_user_created after insert on auth.users for each row execute function handle_new_user();
